@@ -8,6 +8,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { MapView } from "@/components/map";
 import { ReviewForm } from "@/components/ReviewForm";
 import { RoomReserve } from "@/components/RoomReserve";
+import { SeeRoomsButton } from "@/components/SeeRoomsButton";
 import { priceFormatter } from "@/lib/currency-server";
 import { prisma } from "@/lib/db";
 import { fmtDate, fmtShortDate, nightsBetween, parseJsonArray, plural, stars, toDay } from "@/lib/format";
@@ -174,7 +175,7 @@ export default async function HotelPage({ params, searchParams }: Props) {
             <form action={`/hotels/${hotel.id}#rooms`} className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl bg-gray-50 p-4">
               <label className="text-sm font-medium">
                 Check in
-                <input type="date" name="checkIn" min={toDay(new Date())} defaultValue={checkIn ? toDay(checkIn) : ""} required className="mt-1 block rounded-lg border border-gray-300 bg-white px-3 py-2" />
+                <input id="check-in" type="date" name="checkIn" min={toDay(new Date())} defaultValue={checkIn ? toDay(checkIn) : ""} required className="mt-1 block rounded-lg border border-gray-300 bg-white px-3 py-2" />
               </label>
               <label className="text-sm font-medium">
                 Check out
@@ -343,9 +344,7 @@ export default async function HotelPage({ params, searchParams }: Props) {
                 <dd>{hotel.host.name}</dd>
               </div>
             </dl>
-            <a href="#rooms" className="mt-4 block rounded-lg bg-rose-600 px-4 py-3 text-center font-semibold text-white hover:bg-rose-700">
-              See rooms
-            </a>
+            <SeeRoomsButton hasDates={Boolean(checkIn && checkOut)} />
             {tours.length > 0 && (
               <div className="mt-5 border-t border-gray-100 pt-4">
                 <p className="text-sm font-semibold">Part of these tours</p>

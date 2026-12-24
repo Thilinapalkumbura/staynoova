@@ -55,6 +55,19 @@ test.describe("public pages", () => {
     await expect(page.getByRole("button", { name: "Request to book" }).first()).toBeVisible();
   });
 
+  test("the sidebar button takes you to the date picker, or to the rooms once dates are chosen", async ({ page }) => {
+    const hotel = await db.listing.findFirstOrThrow({ where: { title: "Garden Colombo Hotel" } });
+    await page.goto(`/hotels/${hotel.id}`);
+    await page.getByRole("link", { name: "Choose dates" }).click();
+    await expect(page.getByLabel("Check in")).toBeFocused();
+    await expect(page).toHaveURL(/#rooms$/);
+
+    await page.goto(`/hotels/${hotel.id}?checkIn=${day(60)}&checkOut=${day(62)}`);
+    await expect(page.getByRole("link", { name: "Choose dates" })).toHaveCount(0);
+    await page.getByRole("link", { name: "See rooms" }).click();
+    await expect(page.getByRole("heading", { name: "Rooms & availability" })).toBeInViewport();
+  });
+
   test("destinations list countries and each country page has its hotels", async ({ page }) => {
     const country = await db.country.findFirstOrThrow({ where: { hotels: { some: {} } }, include: { hotels: { take: 1 } } });
     await page.goto("/destinations");
