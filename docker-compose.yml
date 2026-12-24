@@ -1,0 +1,24 @@
+# Local PostgreSQL for development and tests (production uses Railway's managed Postgres).
+#   npm run db:up     start it
+#   npm run db:down   stop it (data is kept in the "pgdata" volume)
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: staynoova
+      POSTGRES_PASSWORD: staynoova
+      POSTGRES_DB: staynoova
+    ports:
+      - "5434:5432" # 5434 on your Mac (5432/5433 are used by other projects)
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staynoova"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

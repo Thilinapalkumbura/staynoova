@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +40,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local sqlite db
+/prisma/*.db
+/prisma/*.db-journal
+
+# uploaded images (local storage)
+/uploads/
+
+# browser (e2e) tests
+/.next-e2e/
+/e2e/.auth/
+/test-results/
+/playwright-report/
+/blob-report/

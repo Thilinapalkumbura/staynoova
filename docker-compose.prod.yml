@@ -1,0 +1,73 @@
+# Production stack for one Hetzner server: Caddy (HTTPS) → app → Postgres.
+# Don't run this by hand: use deploy/hetzner/deploy.sh, which builds, migrates, health-checks and rolls back.
+# Settings come from $SHARED_DIR/.env.production (see deploy/hetzner/env.production.example).
+name: staynoova
+
+x-db-url: &db-url postgresql://${POSTGRES_USER:-staynoova}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-staynoova}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-staynoova}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-staynoova}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Not published: only the app can reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-staynoova} -d ${POSTGRES_DB:-staynoova}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: applies database migrations (run by deploy.sh before the new app starts).
+  migrate:
+    profiles: ["tools"]
+    build: { context: ., target: migrate }
+    image: staynoova-migrate:${APP_TAG:-latest}
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    build:
+      context: .
+      target: app
+      args:
+        APP_URL: ${APP_URL:?Set APP_URL in .env.production}
+    image: staynoova-app:${APP_TAG:-latest}
+    restart: unless-stopped
+    env_file: ${SHARED_DIR:-/opt/staynoova/shared}/.env.production
+    environment:
+      DATABASE_URL: *db-url
+    # Only reachable from this server (Caddy); the internet goes through Cloudflare → Caddy.
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Host networking: Caddy sees the real connecting IP (to allow only Cloudflare) and the firewall applies to it.
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.production}
+      APP_PORT: ${APP_PORT:-3000}
+    volumes:
+      - ./deploy/hetzner/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SHARED_DIR:-/opt/staynoova/shared}/cloudflare-ips.caddy:/etc/caddy/cloudflare-ips.caddy:ro
+      - ${SHARED_DIR:-/opt/staynoova/shared}/certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

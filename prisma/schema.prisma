@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// PostgreSQL everywhere: local Docker (docker-compose.yml), tests (staynoova_test) and production.
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  name          String
+  email         String        @unique
+  passwordHash  String? // null for accounts created with Google / Facebook
+  emailVerified DateTime?
+  role          String        @default("user") // user | admin
+  createdAt     DateTime      @default(now())
+  listings      Listing[]
+  bookings      Booking[]
+  tourBookings  TourBooking[]
+  reviews       Review[]
+  favorites     Favorite[]
+  accounts      Account[]
+  authTokens    AuthToken[]
+  messages      Message[]
+}
+
+model Country {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
+  description String      @default("")
+  image       String      @default("")
+  hotels      Listing[]
+  itineraries Itinerary[]
+}
+
+/// A hotel. (Model kept as "Listing"; the UI calls it a hotel.)
+model Listing {
+  id                 String         @id @default(cuid())
+  title              String
+  description        String
+  city               String
+  countryId          String
+  country            Country        @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  category           String
+  stars              Int            @default(3)
+  address            String         @default("")
+  checkInTime        String         @default("14:00")
+  checkOutTime       String         @default("12:00")
+  cancellationPolicy String         @default("flexible") // flexible | moderate | strict
+  latitude           Float?
+  longitude          Float?
+  hostId             String
+  host               User           @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  images             String // JSON array of image URLs
+  amenities          String // JSON array of strings
+  rooms              Room[]
+  bookings           Booking[]
+  reviews            Review[]
+  favorites          Favorite[]
+  itineraryDays      ItineraryDay[]
+  createdAt          DateTime       @default(now())
+
+  @@index([city])
+  @@index([countryId])
+  @@index([category])
+}
+
+/// A room type in a hotel, e.g. "Deluxe Double". `quantity` = how many such rooms exist.
+model Room {
+  id            String      @id @default(cuid())
+  listingId     String
+  listing       Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name          String
+  description   String      @default("")
+  pricePerNight Int
+  capacity      Int // guests per room
+  beds          String      @default("")
+  quantity      Int
+  images        String      @default("[]") // JSON array of image URLs
+  bookings      Booking[]
+  rates         RoomRate[]
+  blocks        RoomBlock[]
+  createdAt     DateTime    @default(now())
+}
+
+/// Seasonal / special price for a room type over [startDate, endDate).
+model RoomRate {
+  id            String   @id @default(cuid())
+  roomId        String
+  room          Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  label         String   @default("")
+  startDate     DateTime
+  endDate       DateTime
+  pricePerNight Int
+
+  @@index([roomId, startDate])
+}
+
+/// Rooms closed by the hotel (maintenance, outside bookings) over [startDate, endDate).
+model RoomBlock {
+  id        String   @id @default(cuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  rooms     Int
+  note      String   @default("")
+
+  @@index([roomId, startDate])
+}
+
+/// A hotel room booking request. Pending and confirmed requests both hold the rooms.
+model Booking {
+  id         String    @id @default(cuid())
+  listingId  String
+  listing    Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  roomId     String
+  room       Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkIn    DateTime
+  checkOut   DateTime
+  rooms      Int       @default(1) // number of rooms of this type
+  guests     Int
+  totalPrice Int
+  status     String    @default("pending") // pending | confirmed | rejected | cancelled | expired
+  expiresAt  DateTime? // pending requests expire if the hotel doesn't answer
+  messages   Message[]
+  createdAt  DateTime  @default(now())
+
+  @@index([roomId, checkIn, checkOut])
+  @@index([listingId])
+}
+
+/// A multi-day tour package built by the admin.
+model Itinerary {
+  id             String         @id @default(cuid())
+  title          String
+  slug           String         @unique
+  countryId      String
+  country        Country        @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  summary        String
+  description    String
+  pricePerPerson Int
+  images         String // JSON array of image URLs
+  highlights     String         @default("[]") // JSON array of strings
+  included       String         @default("[]") // JSON array of strings
+  published      Boolean        @default(true)
+  maxGroupSize   Int            @default(12)
+  departures     String         @default("[]") // JSON array of "YYYY-MM-DD"; empty = any date
+  days           ItineraryDay[]
+  bookings       TourBooking[]
+  createdAt      DateTime       @default(now())
+}
+
+model ItineraryDay {
+  id          String    @id @default(cuid())
+  itineraryId String
+  itinerary   Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  day         Int
+  title       String
+  description String
+  city        String    @default("")
+  listingId   String? // hotel for the night, optional
+  listing     Listing?  @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@unique([itineraryId, day])
+}
+
+/// A request to book an itinerary. Admin confirms or rejects it.
+model TourBooking {
+  id          String    @id @default(cuid())
+  itineraryId String
+  itinerary   Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate   DateTime
+  travelers   Int
+  totalPrice  Int
+  note        String    @default("")
+  status      String    @default("pending") // pending | confirmed | rejected | cancelled
+  createdAt   DateTime  @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+}
+
+model Favorite {
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listingId])
+}
+
+/// Every email the app sends (or would send when SMTP isn't configured).
+model EmailLog {
+  id        String   @id @default(cuid())
+  to        String
+  subject   String
+  text      String
+  html      String
+  status    String // sent | logged | failed
+  error     String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Google / Facebook sign-in linked to a user.
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String // google | facebook
+  providerAccountId String
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+}
+
+/// One-time tokens for email verification and password reset. Only a hash is stored.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // verify | reset
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+/// Messages between a guest and the hotel about a booking.
+model Message {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([bookingId, createdAt])
+}

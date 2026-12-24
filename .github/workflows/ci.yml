@@ -1,0 +1,96 @@
+# Release check: runs on every push and pull request. A release must not go out unless this passes.
+# On Railway, turn on "Wait for CI" for the service so it only deploys commits that passed.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: staynoova
+          POSTGRES_PASSWORD: staynoova
+          POSTGRES_DB: staynoova
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U staynoova"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      # Same local databases as on a developer machine (see docker/postgres-init). The e2e one is created by the tests.
+      DATABASE_URL: postgresql://staynoova:staynoova@localhost:5434/staynoova
+      SESSION_SECRET: ci-only-secret-0123456789-abcdefghijklmnopqrstuvwxyz
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create the test database
+        run: psql postgresql://staynoova:staynoova@localhost:5434/staynoova -c "CREATE DATABASE staynoova_test OWNER staynoova;"
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and integration tests (with coverage minimums)
+        run: npm run test:coverage
+
+      - name: Install the browser for the e2e tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser (e2e) and SEO tests
+        run: npm run test:e2e
+
+      - name: Keep the e2e report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  # The Hetzner deployment: script checks, then a full rehearsal (deploy, HTTPS, backup/restore,
+  # update, automatic rollback of a broken release) on this runner. Deploys only happen if this passes too.
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the shell scripts
+        run: shellcheck -x deploy/hetzner/*.sh
+
+      - name: Check the production Docker Compose file
+        run: |
+          mkdir -p /tmp/shared
+          printf 'DOMAIN=example.com\nAPP_URL=https://example.com\nSESSION_SECRET=x\nPOSTGRES_PASSWORD=x\n' > /tmp/shared/.env.production
+          SHARED_DIR=/tmp/shared docker compose -f docker-compose.prod.yml --env-file /tmp/shared/.env.production config --quiet
+
+      - name: Rehearse a full deployment
+        run: bash deploy/hetzner/smoke-test.sh

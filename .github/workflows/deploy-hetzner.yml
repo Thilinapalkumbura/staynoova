@@ -1,0 +1,70 @@
+# Deploys to the Hetzner server after the CI workflow (all tests + the deployment rehearsal) passes on main.
+# Nothing is deployed if any check fails.
+# Turned on by the repository variable DEPLOY_TARGET=hetzner (Settings → Secrets and variables → Actions).
+# Needs secrets HETZNER_HOST, HETZNER_SSH_KEY, HETZNER_KNOWN_HOSTS and variable SITE_URL. See DEPLOY-HETZNER.md.
+name: Deploy (Hetzner)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# One deploy at a time, in order; never cancel one half-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_TARGET == 'hetzner' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    steps:
+      - name: Check out exactly the commit that passed the tests
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.HETZNER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.HETZNER_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          # The server's real host key, so the deploy can't be redirected to another machine.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload the code
+        env:
+          HOST: ${{ secrets.HETZNER_HOST }}
+        run: |
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes" \
+            --exclude .git --exclude node_modules --exclude '.next*' --exclude coverage \
+            --exclude test-results --exclude playwright-report --exclude uploads \
+            --exclude '.env' --exclude '.env.*' --exclude 'e2e/.auth' \
+            ./ "deploy@$HOST:/opt/staynoova/app/"
+
+      - name: Build, migrate and switch (rolls back automatically if unhealthy)
+        env:
+          HOST: ${{ secrets.HETZNER_HOST }}
+          TAG: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes "deploy@$HOST" \
+            "set -o pipefail; /opt/staynoova/app/deploy/hetzner/deploy.sh ${TAG:0:12} 2>&1 | tee -a /opt/staynoova/shared/deploy.log"
+
+      - name: Check the live site
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 10 "$SITE_URL/api/health" | grep -q '"ok":true'; then echo "Live and healthy"; exit 0; fi
+            sleep 6
+          done
+          echo "The site isn't answering through Cloudflare. Check DNS/Cloudflare and: ssh deploy@<server> 'docker compose -p staynoova logs app'"
+          exit 1

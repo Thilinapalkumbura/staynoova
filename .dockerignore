@@ -1,0 +1,16 @@
+# Keep the Docker build small, fast and free of secrets.
+.git
+node_modules
+.next
+.next-e2e
+coverage
+test-results
+playwright-report
+blob-report
+uploads
+e2e/.auth
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

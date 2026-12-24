@@ -1,0 +1,22 @@
+# HTTPS front door. Cloudflare connects here with "SSL/TLS → Full (strict)".
+# The certificate is a Cloudflare Origin Certificate in $SHARED_DIR/certs (see DEPLOY-HETZNER.md).
+
+{$DOMAIN}, www.{$DOMAIN} {
+	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
+
+	# Only Cloudflare may connect. Anyone else would skip Cloudflare's protection and could fake the
+	# visitor-IP header the app uses for rate limits. The list is refreshed by update-cloudflare-ips.sh.
+	import /etc/caddy/cloudflare-ips.caddy
+	abort @notCloudflare
+
+	@www host www.{$DOMAIN}
+	redir @www https://{$DOMAIN}{uri} permanent
+
+	encode zstd gzip
+	# Hotel forms can carry several 5 MB photos.
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy 127.0.0.1:{$APP_PORT:3000}
+	log
+}
