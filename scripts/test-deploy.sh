@@ -6,8 +6,9 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 
 echo "== Shellcheck"
-docker run --rm -v "$root/deploy/hetzner:/mnt:ro" --entrypoint sh koalaman/shellcheck-alpine:stable \
-  -c 'cd /mnt && shellcheck -x *.sh' && echo "  ✓ scripts are clean"
+# Same pinned version and same working directory as CI (.github/workflows/ci.yml), so results match.
+docker run --rm -v "$root:/mnt:ro" -w /mnt --entrypoint sh koalaman/shellcheck-alpine:v0.10.0 \
+  -c 'shellcheck -x deploy/hetzner/*.sh scripts/*.sh' && echo "  ✓ scripts are clean"
 
 if [[ "$(uname -s)" == "Linux" ]]; then
   exec bash deploy/hetzner/smoke-test.sh

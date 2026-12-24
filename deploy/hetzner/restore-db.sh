@@ -47,5 +47,5 @@ log "Restoring $(basename "$file")…"
 gzip -dc "$file" | compose exec -T postgres psql -v ON_ERROR_STOP=1 --quiet -U "$user" -d "$db" >/dev/null
 log "Starting the app…"
 compose start app
-wait_healthy || die "The app didn't come back after the restore. Check: docker compose -p staynoova logs app"
+wait_healthy "" || die "The app didn't come back after the restore. Check: docker compose -p staynoova logs app"
 log "✓ Restored and the site is back up."

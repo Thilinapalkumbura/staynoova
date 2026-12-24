@@ -84,7 +84,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check the shell scripts
-        run: shellcheck -x deploy/hetzner/*.sh
+        # Pinned ShellCheck, run from the repo root: the same command as scripts/test-deploy.sh.
+        run: docker run --rm -v "$PWD:/mnt:ro" -w /mnt --entrypoint sh koalaman/shellcheck-alpine:v0.10.0 -c 'shellcheck -x deploy/hetzner/*.sh scripts/*.sh'
 
       - name: Check the production Docker Compose file
         run: |

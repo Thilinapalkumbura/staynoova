@@ -14,6 +14,7 @@
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
+# shellcheck source=/dev/null
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || echo "Warning: written for Ubuntu 24.04; this is ${PRETTY_NAME:-unknown}." >&2
 
