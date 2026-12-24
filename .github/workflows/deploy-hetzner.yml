@@ -62,8 +62,10 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL }}
         run: |
+          # Testing on the IP address (ip-access.sh) uses a self-signed certificate.
+          insecure=(); [[ "$SITE_URL" =~ ^https://[0-9.]+(/|$) ]] && insecure=(-k)
           for i in $(seq 1 10); do
-            if curl -fsS --max-time 10 "$SITE_URL/api/health" | grep -q '"ok":true'; then echo "Live and healthy"; exit 0; fi
+            if curl -fsS "${insecure[@]}" --max-time 10 "$SITE_URL/api/health" | grep -q '"ok":true'; then echo "Live and healthy"; exit 0; fi
             sleep 6
           done
           echo "The site isn't answering through Cloudflare. Check DNS/Cloudflare and: ssh deploy@<server> 'docker compose -p staynoova logs app'"

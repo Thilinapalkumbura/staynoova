@@ -146,6 +146,21 @@ ssh deploy@SERVER_IP
 
 Open https://staynoova.com, log in, and send a test email from **Admin → Emails**.
 
+## Testing on the IP address before launch (optional)
+
+To test on the real server without the domain being public:
+
+1. On the server: `/opt/staynoova/app/deploy/hetzner/ip-access.sh on SERVER_IP`
+2. Cloudflare → DNS: delete the `A` records for `@` and `www` (keep `images` and the email records).
+3. GitHub → Settings → Secrets and variables → Actions → **Variables**: set `SITE_URL` to `https://SERVER_IP`.
+
+Open `https://SERVER_IP`. The browser warns once about the certificate (it's self-signed): choose
+**Advanced → Proceed**. The IP site sends `X-Robots-Tag: noindex`, deploys keep the setting, and email
+links point to the IP. Rate limits use the visitor IP seen by Caddy, because there's no Cloudflare in front.
+
+**Going live:** run `ip-access.sh off`, add the two `A` records back (Proxied), and set `SITE_URL` back to
+`https://staynoova.com`.
+
 ## 10. After launch
 
 - **Uptime alerts:** a free [UptimeRobot](https://uptimerobot.com) or [Better Stack](https://betterstack.com) check on `https://staynoova.com/api/health`.
@@ -168,6 +183,7 @@ All scripts are in `/opt/staynoova/app/deploy/hetzner/`.
 | Restore a backup | `./restore-db.sh /opt/staynoova/shared/backups/<file>.sql.gz` (makes a safety backup first) |
 | Restore from R2 | `./restore-db.sh --from-r2 <file>.sql.gz` |
 | Go back to the previous version | `./rollback.sh` |
+| Test on the IP address / go live | `./ip-access.sh on SERVER_IP` / `./ip-access.sh off` (see above) |
 | Redeploy without new code | re-run the last **CI** workflow in GitHub Actions |
 
 **Rollbacks don't undo database migrations.** Keep each release's migrations backward compatible: add columns and tables freely, but drop or rename them in a later release. If you have to undo a migration, restore the backup taken just before that deploy (`…-predeploy.sql.gz`).

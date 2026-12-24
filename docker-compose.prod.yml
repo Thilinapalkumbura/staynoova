@@ -63,6 +63,7 @@ services:
       - ./deploy/hetzner/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${SHARED_DIR:-/opt/staynoova/shared}/cloudflare-ips.caddy:/etc/caddy/cloudflare-ips.caddy:ro
       - ${SHARED_DIR:-/opt/staynoova/shared}/certs:/etc/caddy/certs:ro
+      - ${SHARED_DIR:-/opt/staynoova/shared}/caddy-sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
 

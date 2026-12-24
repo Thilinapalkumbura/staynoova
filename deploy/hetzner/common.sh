@@ -24,6 +24,20 @@ env_get() {
     sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
 }
 
+# Sets KEY=VALUE in an env file (replacing the last KEY= line, or appending), keeping it private.
+env_set() {
+  local key="$1" value="$2" file="${3:-$ENV_FILE}" tmp
+  tmp="$(umask 077 && mktemp "$file.XXXXXX")"
+  KEY="$key" VALUE="$value" awk '
+    BEGIN { k = ENVIRON["KEY"] "=" }
+    { lines[NR] = $0; if (index($0, k) == 1) last = NR }
+    END {
+      for (i = 1; i <= NR; i++) print (i == last ? k ENVIRON["VALUE"] : lines[i])
+      if (!last) print k ENVIRON["VALUE"]
+    }' "$file" > "$tmp"
+  mv "$tmp" "$file"
+}
+
 # Waits up to ~90 s for the app to answer its health check (and, if given, to run image tag $1).
 wait_healthy() {
   local want="${1:-}"

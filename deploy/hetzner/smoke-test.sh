@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rehearses a real Hetzner deployment on any Linux Docker host (CI runs it on every push):
 # first deploy, origin lock, HTTPS through Caddy, backup + restore, an update, a broken release that must
-# roll back by itself, and a manual rollback. Uses its own project name, port and folders, and cleans up.
+# roll back by itself, a manual rollback, and testing on the IP address. Uses its own project name, port and folders, and cleans up.
 # Don't run it on the live server (it uses ports 80/443).
 #   deploy/hetzner/smoke-test.sh
 set -euo pipefail
@@ -99,10 +99,14 @@ curl -fsS "http://127.0.0.1:$APP_PORT/api/health" >/dev/null || fail "app not ba
 ok "restore brought deleted data back and the app is running"
 
 section "5. Update"
-"$HERE/deploy.sh" smoke-2
+"$HERE/deploy.sh" smoke-2 2>&1 | tee "$WORK/deploy-2.log"
 [[ "$(cat "$SHARED_DIR/current-tag")" == "smoke-2" && "$(cat "$SHARED_DIR/previous-tag")" == "smoke-1" ]] || fail "versions after update"
 ls "$SHARED_DIR"/backups/*-predeploy.sql.gz >/dev/null 2>&1 || fail "no backup before the update"
 ok "smoke-2 live, smoke-1 kept for rollback, database backed up first"
+[[ "$(compose exec -T caddy cat /etc/caddy/cloudflare-ips.caddy)" == "$(cat "$SHARED_DIR/cloudflare-ips.caddy")" ]] ||
+  fail "Caddy doesn't see the refreshed Cloudflare IP list"
+if grep -q 'Caddy kept its previous settings' "$WORK/deploy-2.log"; then fail "Caddy reload failed during the update"; fi
+ok "Caddy sees the refreshed Cloudflare IP list"
 
 section "6. A broken release rolls back by itself"
 broken="$WORK/broken"
@@ -124,5 +128,25 @@ section "7. Manual rollback"
 [[ "$(cat "$SHARED_DIR/current-tag")" == "smoke-1" ]] || fail "rollback target"
 [[ "$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q app)")" == "staynoova-app:smoke-1" ]] || fail "smoke-1 isn't running"
 ok "rolled back to smoke-1"
+
+section "8. Testing on the IP address, then back to the domain"
+app_env() { docker exec "$(compose ps -q app)" printenv "$1" || true; }
+"$HERE/ip-access.sh" on 127.0.0.1
+[[ "$(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' https://127.0.0.1/)" == "200" ]] || fail "home page on https://<ip>"
+grep -qi '^x-robots-tag: noindex' <<< "$(curl -sk --max-time 10 -D - -o /dev/null https://127.0.0.1/)" || fail "IP site must not be indexed"
+[[ "$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1/hotels)" == "308 https://127.0.0.1/hotels" ]] ||
+  fail "http://<ip> must redirect to https"
+[[ "$(app_env APP_URL)" == "https://127.0.0.1" && -z "$(app_env TRUSTED_IP_HEADER)" ]] || fail "app settings for IP access"
+[[ "$(stat -c %a "$SHARED_DIR/.env.production")" == "600" ]] || fail ".env.production must stay private"
+ok "ip-access on: https://<ip> serves the site, not indexed, app uses the IP"
+"$HERE/deploy.sh" smoke-4
+[[ "$(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' https://127.0.0.1/)" == "200" ]] || fail "a deploy turned IP access off"
+ok "a deploy keeps IP access on"
+"$HERE/ip-access.sh" off
+if curl -sk --max-time 10 -o /dev/null https://127.0.0.1/; then fail "IP access still answering after off"; fi
+[[ "$(app_env APP_URL)" == "https://$DOMAIN" && "$(app_env TRUSTED_IP_HEADER)" == "cf-connecting-ip" ]] || fail "settings not restored"
+allow_this_machine
+[[ "$(via_caddy -o /dev/null -w '%{http_code}' "https://$DOMAIN/")" == "200" ]] || fail "domain not served after off"
+ok "ip-access off: IP refused, domain and original settings back"
 
 printf '\n✓ All %d deployment checks passed.\n' "$pass"

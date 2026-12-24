@@ -8,7 +8,7 @@ source "$(dirname "$0")/common.sh"
 tag="${1:-$(date -u +%Y%m%d%H%M%S)}"
 [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || die "Invalid tag '$tag'"
 require_env_file
-mkdir -p "$SHARED_DIR/certs" "$SHARED_DIR/backups"
+mkdir -p "$SHARED_DIR/certs" "$SHARED_DIR/backups" "$SHARED_DIR/caddy-sites"
 [[ -f "$SHARED_DIR/certs/origin.pem" && -f "$SHARED_DIR/certs/origin.key" ]] ||
   die "Cloudflare origin certificate missing: put origin.pem and origin.key in $SHARED_DIR/certs"
 
@@ -23,7 +23,10 @@ APP_TAG="$tag" compose build app migrate
 
 log "Starting database and HTTPS proxy…"
 compose up -d postgres caddy
-compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
+# Caddy keeps its current settings if a reload fails, so the site stays up; say so instead of hiding it.
+if ! reload_out="$(compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>&1)"; then
+  log "WARNING: Caddy kept its previous settings: $(grep -iE 'error|fail' <<< "$reload_out" | tail -n 2)"
+fi
 
 if [[ -n "$previous" ]]; then
   log "Backing up the database before migrating…"
