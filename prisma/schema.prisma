@@ -14,7 +14,7 @@ model User {
   email         String        @unique
   passwordHash  String? // null for accounts created with Google / Facebook
   emailVerified DateTime?
-  role          String        @default("user") // user | admin
+  role          String        @default("user") // user | staff (Staynoova team) | admin
   createdAt     DateTime      @default(now())
   listings      Listing[]
   bookings      Booking[]
@@ -24,6 +24,7 @@ model User {
   accounts      Account[]
   authTokens    AuthToken[]
   messages      Message[]
+  staffOf       HotelStaff[]
 }
 
 model Country {
@@ -58,6 +59,7 @@ model Listing {
   amenities          String // JSON array of strings
   rooms              Room[]
   bookings           Booking[]
+  staff              HotelStaff[]
   reviews            Review[]
   favorites          Favorite[]
   itineraryDays      ItineraryDay[]
@@ -254,4 +256,18 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([bookingId, createdAt])
+}
+
+/// Someone who handles a hotel's bookings and guest messages (e.g. reception), chosen by the hotel's host.
+/// They can't change the hotel, its rooms or prices.
+model HotelStaff {
+  id        String   @id @default(cuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([listingId, userId])
+  @@index([userId])
 }

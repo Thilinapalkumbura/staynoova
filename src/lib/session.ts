@@ -76,6 +76,13 @@ export async function requireAdmin(next = "/admin") {
   return user;
 }
 
+/** The signed-in admin or company staff member (the staff panel). Others get a 404. */
+export async function requireTeam(next = "/admin") {
+  const user = await requireUser(next);
+  if (user.role !== "admin" && user.role !== "staff") notFound();
+  return user;
+}
+
 /** The signed-in user; redirects to the login page when there is none. */
 export async function requireUser(next?: string) {
   const user = await getCurrentUser();

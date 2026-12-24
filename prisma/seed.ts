@@ -101,6 +101,7 @@ function assertSafeToSeed() {
 
 async function main() {
   assertSafeToSeed();
+  await prisma.hotelStaff.deleteMany();
   await prisma.message.deleteMany();
   await prisma.authToken.deleteMany();
   await prisma.account.deleteMany();
@@ -190,6 +191,14 @@ async function main() {
       }
     }
   }
+
+  // Staff: a Staynoova team member, and reception staff at host1's first hotel.
+  await prisma.user.create({ data: { name: "Sam Support", email: "staff@staynoova.test", passwordHash, role: "staff", emailVerified: new Date() } });
+  const reception = await prisma.user.create({
+    data: { name: "Rani Reception", email: "reception@staynoova.test", passwordHash, emailVerified: new Date() },
+  });
+  const receptionHotel = allHotels.find((x) => x.hostId === hosts[0].id)!;
+  await prisma.hotelStaff.create({ data: { listingId: receptionHotel.id, userId: reception.id } });
 
   // Itineraries
   const countryId = async (name: string) => (await prisma.country.findUniqueOrThrow({ where: { name } })).id;
@@ -370,7 +379,10 @@ async function main() {
   await tour(itineraries[1], guests[1].id, 30, 2, "confirmed");
   await tour(itineraries[2], guests[2].id, 45, 4, "pending");
 
-  console.log("Seeded. Log in as admin@staynoova.test, guest@staynoova.test or host1@staynoova.test (password: password123)");
+  console.log(
+    "Seeded. Log in as admin@, staff@, guest@, host1@ or reception@staynoova.test (password: password123). " +
+      `Reception works at ${receptionHotel.title}.`,
+  );
 }
 
 main().finally(() => prisma.$disconnect());

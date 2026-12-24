@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { nightsBetween, parseDay, todayUTC } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
 import { expireStaleRequests, requestExpiry } from "@/lib/housekeeping";
-import { canManage, roomAvailability } from "@/lib/listings";
+import { canHandleBookings, roomAvailability, worksAt } from "@/lib/listings";
 import { guestCanCancel, policyOf } from "@/lib/policies";
 import { stayPrice } from "@/lib/pricing";
 import { isOneOf } from "@/lib/guards";
@@ -90,18 +90,20 @@ export async function requestBooking(_: FormState, fd: FormData): Promise<FormSt
 
 /**
  * Guest withdraws a request, or cancels a confirmed booking within the hotel's cancellation policy.
- * The host or an admin can cancel any upcoming booking.
+ * The hotel (host or hotel staff) and the Staynoova team can cancel any upcoming booking.
  */
 export async function cancelBooking(bookingId: string): Promise<FormState> {
   const user = await requireUser();
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { listing: { select: { hostId: true, cancellationPolicy: true } } },
+    include: { listing: { select: { id: true, hostId: true, cancellationPolicy: true } } },
   });
-  if (!booking || (booking.userId !== user.id && !canManage(user, booking.listing))) return { error: "Booking not found." };
+  if (!booking) return { error: "Booking not found." };
+  const handles = await canHandleBookings(user, booking.listing);
+  if (booking.userId !== user.id && !handles) return { error: "Booking not found." };
   if (!["pending", "confirmed"].includes(booking.status)) return { error: "This booking is already closed." };
   if (booking.checkIn < todayUTC()) return { error: "Stays that have started can't be cancelled." };
-  const isGuestOnly = booking.userId === user.id && !canManage(user, booking.listing);
+  const isGuestOnly = booking.userId === user.id && !handles;
   if (isGuestOnly && !guestCanCancel(booking.listing.cancellationPolicy, booking, todayUTC())) {
     return {
       error: `The free cancellation period has passed. ${policyOf(booking.listing.cancellationPolicy).text} Please message the hotel.`,
@@ -109,21 +111,21 @@ export async function cancelBooking(bookingId: string): Promise<FormState> {
   }
 
   await prisma.booking.update({ where: { id: bookingId }, data: { status: "cancelled" } });
-  const by = booking.userId === user.id ? "guest" : booking.listing.hostId === user.id ? "hotel" : "admin";
+  const by = booking.userId === user.id ? "guest" : (await worksAt(user, booking.listing)) ? "hotel" : "admin";
   after(() => notifyBookingStatus(bookingId, by, "cancelled"));
   revalidatePath("/", "layout");
   return undefined;
 }
 
-/** Hotel host or admin accepts or rejects a pending request. */
+/** The hotel (host or hotel staff) or the Staynoova team accepts or rejects a pending request. */
 export async function respondToBooking(bookingId: string, decision: "confirmed" | "rejected"): Promise<FormState> {
   const user = await requireUser();
   if (!isOneOf(decision, ["confirmed", "rejected"] as const)) return { error: "Invalid decision." };
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { listing: { select: { hostId: true } } },
+    include: { listing: { select: { id: true, hostId: true } } },
   });
-  if (!booking || !canManage(user, booking.listing)) return { error: "Booking not found." };
+  if (!booking || !(await canHandleBookings(user, booking.listing))) return { error: "Booking not found." };
   if (booking.status !== "pending") return { error: `This request is already ${booking.status}.` };
   if (booking.expiresAt && booking.expiresAt < new Date()) {
     await expireStaleRequests(true);
@@ -133,7 +135,8 @@ export async function respondToBooking(bookingId: string, decision: "confirmed" 
   // Only change it if it's still pending (guards against a double click or a parallel expiry).
   const res = await prisma.booking.updateMany({ where: { id: bookingId, status: "pending" }, data: { status: decision } });
   if (res.count === 0) return { error: "This request was already handled." };
-  after(() => notifyBookingStatus(bookingId, booking.listing.hostId === user.id ? "hotel" : "admin", decision));
+  const by = (await worksAt(user, booking.listing)) ? "hotel" : "admin";
+  after(() => notifyBookingStatus(bookingId, by, decision));
   revalidatePath("/", "layout");
   return undefined;
 }

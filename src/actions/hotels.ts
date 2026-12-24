@@ -8,6 +8,7 @@ import { todayUTC } from "@/lib/format";
 import { parseBlockForm, parseHotelForm, parseRateForm, parseRoomForm, type FormState } from "@/lib/forms";
 import { canManage } from "@/lib/listings";
 import { requireUser } from "@/lib/session";
+import { z } from "zod";
 
 // Hotels and rooms can be managed by the hotel's host or by an admin.
 // Only admins can choose (or change) which user hosts a hotel.
@@ -137,6 +138,43 @@ export async function deleteBlock(blockId: string): Promise<FormState> {
   const block = await prisma.roomBlock.findUnique({ where: { id: blockId } });
   if (!block || !(await managedRoom(block.roomId))) return { error: "Not found." };
   await prisma.roomBlock.delete({ where: { id: blockId } });
+  revalidatePath("/", "layout");
+  return undefined;
+}
+
+// ---------- Hotel staff (e.g. reception) ----------
+// Only the hotel's host or an admin can choose who works at a hotel.
+
+const StaffEmail = z.string().trim().toLowerCase().pipe(z.email("Enter the email address of their Staynoova account"));
+
+export async function addHotelStaff(hotelId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const hotel = await prisma.listing.findUnique({ where: { id: hotelId }, select: { id: true, hostId: true } });
+  if (!hotel || !canManage(user, hotel)) return { error: "Hotel not found." };
+
+  const values = { email: String(fd.get("email") ?? "") };
+  const parsed = StaffEmail.safeParse(values.email);
+  if (!parsed.success) return { fieldErrors: { email: [parsed.error.issues[0].message] }, values };
+
+  const person = await prisma.user.findUnique({ where: { email: parsed.data }, select: { id: true, name: true } });
+  if (!person) {
+    return { fieldErrors: { email: ["No account uses this email. Ask them to sign up first, then add them."] }, values };
+  }
+  if (person.id === hotel.hostId) return { fieldErrors: { email: ["That's the hotel's host."] }, values };
+
+  const exists = await prisma.hotelStaff.findUnique({ where: { listingId_userId: { listingId: hotel.id, userId: person.id } } });
+  if (exists) return { fieldErrors: { email: [`${person.name} already works at this hotel.`] }, values };
+
+  await prisma.hotelStaff.create({ data: { listingId: hotel.id, userId: person.id } });
+  revalidatePath("/", "layout");
+  return { ok: `${person.name} can now handle this hotel's bookings.` };
+}
+
+export async function removeHotelStaff(staffId: string): Promise<FormState> {
+  const user = await requireUser();
+  const member = await prisma.hotelStaff.findUnique({ where: { id: staffId }, include: { listing: { select: { hostId: true } } } });
+  if (!member || !canManage(user, member.listing)) return { error: "Not found." };
+  await prisma.hotelStaff.delete({ where: { id: staffId } });
   revalidatePath("/", "layout");
   return undefined;
 }

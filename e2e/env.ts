@@ -32,4 +32,6 @@ export const USERS = {
   guest: "guest@staynoova.test",
   host1: "host1@staynoova.test",
   host3: "host3@staynoova.test",
+  staff: "staff@staynoova.test",
+  reception: "reception@staynoova.test",
 } as const;

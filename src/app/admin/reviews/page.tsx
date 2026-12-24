@@ -5,12 +5,12 @@ import { ActionButton } from "@/components/ActionButton";
 import { PageHeader, SearchBox, Table } from "@/components/admin/ui";
 import { prisma } from "@/lib/db";
 import { fmtDate, plural } from "@/lib/format";
-import { requireAdmin } from "@/lib/session";
+import { requireTeam } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Reviews" };
 
 export default async function AdminReviews({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  await requireAdmin();
+  await requireTeam();
   const term = ((await searchParams).q ?? "").trim();
 
   const reviews = await prisma.review.findMany({

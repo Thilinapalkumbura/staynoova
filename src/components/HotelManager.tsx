@@ -1,13 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addBlock, addRate, deleteBlock, deleteHotel, deleteRate, deleteRoom, saveHotel, saveRoom } from "@/actions/hotels";
+import {
+  addBlock,
+  addHotelStaff,
+  addRate,
+  deleteBlock,
+  deleteHotel,
+  deleteRate,
+  deleteRoom,
+  removeHotelStaff,
+  saveHotel,
+  saveRoom,
+} from "@/actions/hotels";
 import { ACTIVE_STATUSES } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { fmtShortDate, money, parseJsonArray, plural, todayUTC } from "@/lib/format";
 import { canManage } from "@/lib/listings";
 import { ActionButton } from "./ActionButton";
 import { HotelForm } from "./forms/HotelForm";
-import { BlockForm, RateForm } from "./forms/RateBlockForms";
+import { BlockForm, RateForm, StaffForm } from "./forms/RateBlockForms";
 import { RoomForm } from "./forms/RoomForm";
 
 /** Create (hotelId = null) or edit a hotel and its rooms. Shared by the host and admin areas. */
@@ -38,6 +49,7 @@ export async function HotelManager({
                 },
               },
             },
+            staff: { include: { user: { select: { name: true, email: true } } }, orderBy: { createdAt: "asc" } },
           },
         })
       : null,
@@ -184,6 +196,32 @@ export async function HotelManager({
               <h3 className="mb-4 font-semibold">+ Add a room type</h3>
               <RoomForm action={saveRoom.bind(null, hotel.id, null)} submitLabel="Add room" initial={{}} resetOnSuccess />
             </div>
+          </section>
+
+          <section id="staff" className="mt-14 scroll-mt-24">
+            <h2 className="text-xl font-semibold">Hotel staff</h2>
+            <p className="mb-4 mt-1 text-sm text-gray-600">
+              Staff such as reception can answer booking requests, cancel bookings and message guests for this hotel. They
+              can&apos;t change the hotel, its rooms or prices, or see your payouts.
+            </p>
+            {hotel.staff.length > 0 && (
+              <ul className="mb-4 divide-y divide-gray-100 rounded-2xl border border-gray-200">
+                {hotel.staff.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <span>
+                      <span className="font-medium">{m.user.name}</span> <span className="text-gray-500">{m.user.email}</span>
+                    </span>
+                    <ActionButton
+                      action={removeHotelStaff.bind(null, m.id)}
+                      label="Remove"
+                      variant="danger"
+                      confirmText={`Remove ${m.user.name} from this hotel's staff?`}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <StaffForm action={addHotelStaff.bind(null, hotel.id)} />
           </section>
 
           <section className="mt-14 rounded-2xl border border-red-200 p-5">

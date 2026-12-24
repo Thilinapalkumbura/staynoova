@@ -6,6 +6,7 @@ const STYLES: Record<string, string> = {
   cancelled: "bg-gray-100 text-gray-600",
   expired: "bg-gray-100 text-gray-600",
   admin: "bg-purple-100 text-purple-800",
+  staff: "bg-sky-100 text-sky-800",
   user: "bg-gray-100 text-gray-700",
   published: "bg-green-100 text-green-800",
   draft: "bg-gray-100 text-gray-600",

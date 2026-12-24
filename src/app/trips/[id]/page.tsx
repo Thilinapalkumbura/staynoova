@@ -8,7 +8,7 @@ import { MessageThread } from "@/components/MessageThread";
 import { displayStatus, StatusBadge } from "@/components/StatusBadge";
 import { prisma } from "@/lib/db";
 import { bookingRef, fmtDate, money, nightsBetween, parseJsonArray, plural, todayUTC } from "@/lib/format";
-import { canManage } from "@/lib/listings";
+import { canHandleBookings, isTeam, worksAt } from "@/lib/listings";
 import { deadlineText, guestCanCancel, policyOf } from "@/lib/policies";
 import { expireStaleRequests } from "@/lib/housekeeping";
 import { requireUser } from "@/lib/session";
@@ -36,18 +36,23 @@ export default async function BookingPage({
       messages: { orderBy: { createdAt: "asc" }, include: { sender: { select: { id: true, name: true } } } },
     },
   });
-  // Only the guest, the hotel's host and admins can see a booking.
-  if (!booking || (booking.userId !== user.id && !canManage(user, booking.listing))) notFound();
+  // Only the guest, the hotel (host or hotel staff) and the Staynoova team can see a booking.
+  if (!booking) notFound();
+  const manager = await canHandleBookings(user, booking.listing);
+  if (booking.userId !== user.id && !manager) notFound();
 
   const { listing } = booking;
   const today = todayUTC();
   const nights = nightsBetween(booking.checkIn, booking.checkOut);
   const isGuest = booking.userId === user.id;
-  const manager = canManage(user, listing);
   const open = ["pending", "confirmed"].includes(booking.status) && booking.checkIn >= today;
   const canCancel = open && (manager || guestCanCancel(listing.cancellationPolicy, booking, today));
   const policy = policyOf(listing.cancellationPolicy);
-  const back = isGuest ? { href: "/trips", label: "My trips" } : user.role === "admin" && listing.hostId !== user.id ? { href: "/admin/bookings", label: "Admin bookings" } : { href: "/host", label: "Host dashboard" };
+  const back = isGuest
+    ? { href: "/trips", label: "My trips" }
+    : isTeam(user) && !(await worksAt(user, listing))
+      ? { href: "/admin/bookings", label: user.role === "admin" ? "Admin bookings" : "Staff bookings" }
+      : { href: "/host", label: "Host dashboard" };
 
   return (
     <div className="mx-auto max-w-3xl pt-8">

@@ -32,9 +32,9 @@ export async function Navbar() {
           <CurrencySelect />
           {user ? (
             <>
-              {user.role === "admin" && (
+              {(user.role === "admin" || user.role === "staff") && (
                 <Link href="/admin" className="rounded-full bg-purple-100 px-3 py-2 font-medium text-purple-800 hover:bg-purple-200">
-                  Admin
+                  {user.role === "admin" ? "Admin" : "Staff"}
                 </Link>
               )}
               <Link href="/trips" className="hidden rounded-full px-3 py-2 font-medium hover:bg-gray-100 sm:block">
@@ -64,6 +64,7 @@ export async function Navbar() {
                   <MenuLink href="/host">Host dashboard</MenuLink>
                   <MenuLink href="/host/hotels/new">List your hotel</MenuLink>
                   {user.role === "admin" && <MenuLink href="/admin">Admin panel</MenuLink>}
+                  {user.role === "staff" && <MenuLink href="/admin">Staff panel</MenuLink>}
                   <hr className="my-2 border-gray-100" />
                   <form action={logout}>
                     <button type="submit" className="w-full px-4 py-2 text-left hover:bg-gray-50">

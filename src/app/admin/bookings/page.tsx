@@ -9,7 +9,7 @@ import { BookingTable } from "@/components/BookingTable";
 import { prisma } from "@/lib/db";
 import { plural, todayUTC } from "@/lib/format";
 import { expireStaleRequests } from "@/lib/housekeeping";
-import { requireAdmin } from "@/lib/session";
+import { requireTeam } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Hotel bookings" };
 
@@ -23,7 +23,7 @@ const FILTERS = {
 type Filter = keyof typeof FILTERS;
 
 export default async function AdminBookings({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
-  await requireAdmin();
+  const me = await requireTeam();
   const sp = await searchParams;
   const term = (sp.q ?? "").trim();
   const filter: Filter = sp.status && sp.status in FILTERS ? (sp.status as Filter) : "all";
@@ -100,12 +100,14 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
             {["cancelled", "rejected", "expired"].includes(b.status) && (
               <ActionButton action={adminSetBookingStatus.bind(null, b.id, "confirmed")} label="Restore" />
             )}
-            <ActionButton
-              action={adminDeleteBooking.bind(null, b.id)}
-              label="Delete"
-              variant="danger"
-              confirmText="Permanently delete this booking record?"
-            />
+            {me.role === "admin" && (
+              <ActionButton
+                action={adminDeleteBooking.bind(null, b.id)}
+                label="Delete"
+                variant="danger"
+                confirmText="Permanently delete this booking record?"
+              />
+            )}
           </>
         )}
       />

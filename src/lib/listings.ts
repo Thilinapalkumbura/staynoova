@@ -89,9 +89,31 @@ export async function canReview(userId: string, listingId: string) {
   return Boolean(stay) && !existing;
 }
 
-/** Admins manage every hotel; hosts manage their own. */
-export const canManage = (user: { id: string; role: string }, hotel: { hostId: string }) =>
-  user.role === "admin" || hotel.hostId === user.id;
+type Who = { id: string; role: string };
+
+/** Admins manage every hotel; hosts manage their own (details, rooms, prices, staff). */
+export const canManage = (user: Who, hotel: { hostId: string }) => user.role === "admin" || hotel.hostId === user.id;
+
+/** The Staynoova team: admins and company staff. */
+export const isTeam = (user: { role: string }) => user.role === "admin" || user.role === "staff";
+
+/** Whether the user is on the hotel's own side: its host or one of its hotel staff. */
+export async function worksAt(user: Who, hotel: { id: string; hostId: string }) {
+  if (hotel.hostId === user.id) return true;
+  const member = await prisma.hotelStaff.findUnique({
+    where: { listingId_userId: { listingId: hotel.id, userId: user.id } },
+    select: { id: true },
+  });
+  return Boolean(member);
+}
+
+/**
+ * Who may answer a hotel's booking requests, cancel its bookings and message its guests:
+ * the host, the hotel's staff, and the Staynoova team. Only canManage may change the hotel itself.
+ */
+export async function canHandleBookings(user: Who, hotel: { id: string; hostId: string }) {
+  return isTeam(user) || (await worksAt(user, hotel));
+}
 
 /** Lowest room price, used as the hotel's "from" price. */
 export const fromPrice = (rooms: { pricePerNight: number }[]) =>

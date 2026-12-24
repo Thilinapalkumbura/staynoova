@@ -26,6 +26,7 @@ export function UserCreateForm() {
       <Field label="Role" name="role" errors={e.role}>
         <select id="role" name="role" defaultValue={v.role || "user"} className={inputClass}>
           <option value="user">User (guest / host)</option>
+          <option value="staff">Staff (bookings, tour requests, reviews)</option>
           <option value="admin">Admin (full access)</option>
         </select>
       </Field>

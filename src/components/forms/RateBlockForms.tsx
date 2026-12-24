@@ -76,3 +76,22 @@ export function BlockForm({ action, max }: { action: Action; max: number }) {
     </form>
   );
 }
+
+/** Adds a hotel staff member (e.g. reception) by the email of their Staynoova account. */
+export function StaffForm({ action }: { action: Action }) {
+  const [state, formAction] = useActionState(action, undefined);
+  const ref = useResetOnOk(state);
+  const error = state?.fieldErrors?.email?.[0] ?? state?.error;
+  return (
+    <form ref={ref} action={formAction} className="flex flex-wrap items-end gap-2">
+      <label className="min-w-64 flex-1 text-xs font-medium">
+        Email of their Staynoova account
+        <input type="email" name="email" required autoComplete="off" placeholder="reception@example.com" className={`${inputClass} mt-1 text-sm`} />
+      </label>
+      <SubmitButton variant="dark" pendingText="…" className="text-sm">
+        Add staff
+      </SubmitButton>
+      {(error || state?.ok) && <p className={`w-full text-sm ${error ? "text-red-600" : "text-green-700"}`}>{error ?? state?.ok}</p>}
+    </form>
+  );
+}

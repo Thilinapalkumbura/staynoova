@@ -69,17 +69,25 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                     label="Send password link"
                     confirmText={`Email ${u.email} a link to set a new password?`}
                   />
-                  {u.role === "admin" ? (
+                  {u.role !== "staff" && (
                     <ActionButton
-                      action={adminSetRole.bind(null, u.id, "user")}
-                      label="Remove admin"
-                      confirmText={`Remove admin access from ${u.name}?`}
+                      action={adminSetRole.bind(null, u.id, "staff")}
+                      label="Make staff"
+                      confirmText={`Make ${u.name} Staynoova staff? They can handle all bookings, tour requests and reviews, but not users, hotels or reports.`}
                     />
-                  ) : (
+                  )}
+                  {u.role !== "admin" && (
                     <ActionButton
                       action={adminSetRole.bind(null, u.id, "admin")}
                       label="Make admin"
                       confirmText={`Give ${u.name} full admin access?`}
+                    />
+                  )}
+                  {u.role !== "user" && (
+                    <ActionButton
+                      action={adminSetRole.bind(null, u.id, "user")}
+                      label={u.role === "admin" ? "Remove admin" : "Remove staff"}
+                      confirmText={`Make ${u.name} a regular user again?`}
                     />
                   )}
                   <ActionButton

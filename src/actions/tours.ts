@@ -10,6 +10,7 @@ import { parseDay, parseJsonArray, toDay, todayUTC } from "@/lib/format";
 import { notifyTourRequested, notifyTourStatus } from "@/lib/notify";
 import { rateLimit, TOO_MANY } from "@/lib/rateLimit";
 import type { FormState } from "@/lib/forms";
+import { isTeam } from "@/lib/listings";
 import { getCurrentUser, requireUser } from "@/lib/session";
 
 const RequestSchema = z.object({
@@ -65,7 +66,7 @@ export async function requestTour(itineraryId: string, _: FormState, fd: FormDat
 export async function cancelTour(tourBookingId: string): Promise<FormState> {
   const user = await requireUser();
   const booking = await prisma.tourBooking.findUnique({ where: { id: tourBookingId } });
-  if (!booking || (booking.userId !== user.id && user.role !== "admin")) return { error: "Request not found." };
+  if (!booking || (booking.userId !== user.id && !isTeam(user))) return { error: "Request not found." };
   if (!["pending", "confirmed"].includes(booking.status)) return { error: "This request is already closed." };
   if (booking.startDate <= todayUTC()) return { error: "Tours that have started can't be cancelled." };
 

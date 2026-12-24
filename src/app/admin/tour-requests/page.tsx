@@ -5,14 +5,14 @@ import { ActionButton } from "@/components/ActionButton";
 import { PageHeader, StatusBadge, Table } from "@/components/admin/ui";
 import { prisma } from "@/lib/db";
 import { bookingRef, fmtDate, money, plural } from "@/lib/format";
-import { requireAdmin } from "@/lib/session";
+import { requireTeam } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Tour requests" };
 
 const FILTERS = { all: "All", pending: "Pending", confirmed: "Confirmed", rejected: "Declined", cancelled: "Cancelled" } as const;
 
 export default async function AdminTourRequests({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  await requireAdmin();
+  const me = await requireTeam();
   const { status } = await searchParams;
   const filter = status && status in FILTERS && status !== "all" ? status : null;
 
@@ -77,7 +77,9 @@ export default async function AdminTourRequests({ searchParams }: { searchParams
                 {(r.status === "rejected" || r.status === "cancelled") && (
                   <ActionButton action={setTourRequestStatus.bind(null, r.id, "pending")} label="Reopen" />
                 )}
-                <ActionButton action={deleteTourRequest.bind(null, r.id)} label="Delete" variant="danger" confirmText="Delete this request permanently?" />
+                {me.role === "admin" && (
+                  <ActionButton action={deleteTourRequest.bind(null, r.id)} label="Delete" variant="danger" confirmText="Delete this request permanently?" />
+                )}
               </div>
             </td>
           </tr>

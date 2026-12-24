@@ -14,11 +14,12 @@ import { roomAvailability } from "@/lib/listings";
 import { requestExpiry } from "@/lib/housekeeping";
 import { stayPrice } from "@/lib/pricing";
 import { notifyBookingStatus, notifyTourStatus, sendInviteEmail, sendPasswordResetEmail } from "@/lib/notify";
-import { requireAdmin } from "@/lib/session";
+import { requireAdmin, requireTeam } from "@/lib/session";
 import { createToken } from "@/lib/tokens";
 import { z } from "zod";
 
-// Every action re-checks the admin role: server actions are public endpoints.
+// Every action re-checks the caller's role: server actions are public endpoints.
+// requireTeam = admins and company staff (bookings, tour requests, reviews); requireAdmin = admins only.
 
 /** Admin changes can affect any page, so refresh everything. */
 const refreshAll = () => revalidatePath("/", "layout");
@@ -112,7 +113,7 @@ export async function setTourRequestStatus(
   requestId: string,
   status: "confirmed" | "rejected" | "cancelled" | "pending",
 ): Promise<FormState> {
-  await requireAdmin();
+  await requireTeam();
   if (!isOneOf(status, ["confirmed", "rejected", "cancelled", "pending"] as const)) return { error: "Invalid status." };
   const res = await prisma.tourBooking.updateMany({ where: { id: requestId }, data: { status } });
   if (res.count === 0) return { error: "Request not found." };
@@ -132,7 +133,7 @@ export async function deleteTourRequest(requestId: string): Promise<FormState> {
 
 /** Admin records a booking for a guest (e.g. a phone booking). Created as confirmed. */
 export async function adminCreateBooking(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireTeam();
 
   const userId = String(fd.get("userId") ?? "");
   const roomId = String(fd.get("roomId") ?? "");
@@ -179,7 +180,7 @@ export async function adminSetBookingStatus(
   bookingId: string,
   status: "confirmed" | "rejected" | "cancelled" | "pending",
 ): Promise<FormState> {
-  await requireAdmin();
+  await requireTeam();
   if (!isOneOf(status, ["confirmed", "rejected", "cancelled", "pending"] as const)) return { error: "Invalid status." };
   const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: { room: true } });
   if (!booking) return { error: "Booking not found." };
@@ -208,10 +209,13 @@ export async function adminDeleteBooking(bookingId: string): Promise<FormState> 
 
 // ---------- Users ----------
 
+const ROLES = ["user", "staff", "admin"] as const;
+type Role = (typeof ROLES)[number];
+
 const NewUserSchema = z.object({
   name: z.string().trim().min(2, "Enter a name").max(80),
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")),
-  role: z.enum(["user", "admin"], "Choose a role"),
+  role: z.enum(ROLES, "Choose a role"),
   password: z.union([z.literal(""), z.string().min(8, "Use at least 8 characters").max(100)]),
 });
 
@@ -261,9 +265,9 @@ export async function adminSendPasswordLink(userId: string): Promise<FormState> 
   return undefined;
 }
 
-export async function adminSetRole(userId: string, role: "user" | "admin"): Promise<FormState> {
+export async function adminSetRole(userId: string, role: Role): Promise<FormState> {
   const admin = await requireAdmin();
-  if (!isOneOf(role, ["user", "admin"] as const)) return { error: "Invalid role." };
+  if (!isOneOf(role, ROLES)) return { error: "Invalid role." };
   if (userId === admin.id) return { error: "You can't change your own role." };
   await prisma.user.updateMany({ where: { id: userId }, data: { role } });
   refreshAll();
@@ -281,7 +285,7 @@ export async function adminDeleteUser(userId: string): Promise<FormState> {
 // ---------- Reviews ----------
 
 export async function adminDeleteReview(reviewId: string): Promise<FormState> {
-  await requireAdmin();
+  await requireTeam();
   await prisma.review.deleteMany({ where: { id: reviewId } });
   refreshAll();
   return undefined;

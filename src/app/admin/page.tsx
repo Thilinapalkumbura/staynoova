@@ -4,10 +4,11 @@ import { BookingTable } from "@/components/BookingTable";
 import { prisma } from "@/lib/db";
 import { money, todayUTC } from "@/lib/format";
 import { expireStaleRequests } from "@/lib/housekeeping";
-import { requireAdmin } from "@/lib/session";
+import { requireTeam } from "@/lib/session";
 
 export default async function AdminOverview() {
-  await requireAdmin();
+  const me = await requireTeam();
+  const isAdmin = me.role === "admin";
   const today = todayUTC();
   await expireStaleRequests();
   const [countries, hotels, rooms, tours, users, pendingHotel, pendingTours, upcoming, revenue, tourRevenue, latest] =
@@ -35,7 +36,7 @@ export default async function AdminOverview() {
 
   return (
     <>
-      <PageHeader title="Overview" sub="Everything happening on Staynoova at a glance." />
+      <PageHeader title="Overview" sub={isAdmin ? "Everything happening on Staynoova at a glance." : "Requests and stays that need the team's attention."} />
 
       {(pendingHotel > 0 || pendingTours > 0) && (
         <div className="mb-6 flex flex-wrap gap-3">
@@ -53,13 +54,18 @@ export default async function AdminOverview() {
       )}
 
       <dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat label="Countries" value={String(countries)} href="/admin/countries" />
-        <Stat label="Hotels" value={`${hotels} · ${rooms} room types`} href="/admin/hotels" />
-        <Stat label="Tours" value={String(tours)} href="/admin/tours" />
-        <Stat label="Users" value={String(users)} href="/admin/users" />
+        {isAdmin && (
+          <>
+            <Stat label="Countries" value={String(countries)} href="/admin/countries" />
+            <Stat label="Hotels" value={`${hotels} · ${rooms} room types`} href="/admin/hotels" />
+            <Stat label="Tours" value={String(tours)} href="/admin/tours" />
+            <Stat label="Users" value={String(users)} href="/admin/users" />
+          </>
+        )}
         <Stat label="Upcoming hotel stays" value={String(upcoming)} href="/admin/bookings?status=upcoming" />
-        <Stat label="Hotel booking value" value={money(revenue._sum.totalPrice ?? 0)} />
-        <Stat label="Confirmed tour value" value={money(tourRevenue._sum.totalPrice ?? 0)} />
+        {/* Revenue is for admins only. */}
+        {isAdmin && <Stat label="Hotel booking value" value={money(revenue._sum.totalPrice ?? 0)} />}
+        {isAdmin && <Stat label="Confirmed tour value" value={money(tourRevenue._sum.totalPrice ?? 0)} />}
         <Stat label="Open requests" value={String(pendingHotel + pendingTours)} />
       </dl>
 

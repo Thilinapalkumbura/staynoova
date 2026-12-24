@@ -7,6 +7,7 @@ import { cookieJar } from "./next";
 /** Deletes every row, child tables first. */
 export async function resetDb() {
   await prisma.$transaction([
+    prisma.hotelStaff.deleteMany(),
     prisma.message.deleteMany(),
     prisma.authToken.deleteMany(),
     prisma.account.deleteMany(),
